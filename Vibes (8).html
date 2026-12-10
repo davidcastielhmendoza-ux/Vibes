@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vibes</title>
+<meta name="claude:search" content="Vibes is a short-video social app prototype, similar in genre to TikTok. Swipe a vertical feed, like, comment, follow, post your own clip and view your profile. Dark screen with colorful animated clips.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#170f2b;--ink:#fff8f0;--hot:#ff5d8f;--sun:#ffc145;--panel:#251a42;color-scheme:dark}
+*{box-sizing:inherit;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,sans-serif;display:flex;justify-content:center}
+#app{width:100%;max-width:430px;height:100%;display:flex;flex-direction:column;position:relative;overflow:hidden}
+main{flex:1;min-height:0;position:relative}
+.view{position:absolute;inset:0;overflow-y:auto}
+[hidden]{display:none!important}
+#feed{scroll-snap-type:y mandatory}
+.clip{height:100%;scroll-snap-align:start;position:relative;overflow:hidden;display:grid;place-items:center;text-shadow:0 1px 4px #0009}
+.clip video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.art{font-size:7rem;animation:bob 2s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-24px) rotate(8deg) scale(1.1)}}
+@media(prefers-reduced-motion:reduce){.art{animation:none}}
+.info{position:absolute;left:16px;right:84px;bottom:18px;line-height:1.4}
+.side{position:absolute;right:10px;bottom:18px;display:flex;flex-direction:column;gap:14px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.side button{font-size:1.8rem;min-width:56px}
+.side small{display:block;font-size:.75rem}
+.pill{background:var(--hot);color:#170f2b;border-radius:99px;padding:8px 18px;font-weight:800;text-shadow:none}
+nav{display:flex;justify-content:space-around;padding:10px;background:var(--bg)}
+nav button{font-weight:600;opacity:.6;padding:6px 12px}
+nav button.on{opacity:1;color:var(--sun)}
+.page{padding:24px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:2.4rem;font-weight:800}
+input{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid #ffffff33;background:var(--panel);color:var(--ink)}
+#sheet{position:absolute;left:0;right:0;bottom:0;height:60%;background:var(--panel);border-radius:22px 22px 0 0;padding:16px;display:flex;flex-direction:column;gap:10px;z-index:2}
+#list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.grid div{aspect-ratio:3/4;display:grid;place-items:center;font-size:2rem;border-radius:8px}
+</style>
+</head>
+<body>
+<div id="app">
+<main>
+ <div class="view" id="feed"></div>
+ <div class="view page" id="post" hidden>
+  <h1>Post a vibe</h1>
+  <label class="pill" style="text-align:center;cursor:pointer">🎥 Record a video<input type="file" id="cam" accept="video/*" capture="user" hidden onchange="document.getElementById('file').value='';document.getElementById('msg').textContent=this.files[0]?'Video recorded. Tap Post.':''"></label>
+  <label for="file">Or choose a file</label><input type="file" id="file" accept="video/*" onchange="document.getElementById('cam').value='';document.getElementById('msg').textContent=''">
+  <input id="cap" maxlength="100" placeholder="Write a caption" aria-label="Caption">
+  <input id="over" maxlength="60" placeholder="Text on video" aria-label="Text on video">
+  <button class="pill" id="publish">Post</button>
+  <button id="draft">Save draft</button>
+  <p id="msg" role="status"></p>
+ </div>
+ <div class="view page" id="me" hidden></div>
+ <div class="view page" id="join" style="background:var(--bg);z-index:3">
+  <h1 id="jt">Create account</h1>
+  <input id="name" maxlength="20" placeholder="Username" aria-label="Username" autocomplete="off">
+  <input id="pin" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN" aria-label="4-digit PIN">
+  <button class="pill" id="go">Create account</button>
+  <button id="new" hidden>Create a new account</button>
+  <p id="jm" role="status">Demo login, saved only on this device. Don’t use a real PIN or password.</p>
+ </div>
+ <div id="sheet" hidden>
+  <div class="row"><b>Comments</b><button id="close">Close</button></div>
+  <div id="list"></div>
+  <div class="row"><input id="say" placeholder="Add a comment" aria-label="Comment"><button class="pill" id="send">Send</button></div>
+ </div>
+</main>
+<nav><button data-v="feed" class="on">Home</button><button data-v="post">＋ Post</button><button data-v="me">Profile</button></nav>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const bg=['linear-gradient(160deg,#ff5d8f,#5b2a86)','linear-gradient(160deg,#ffc145,#d6336c)','linear-gradient(160deg,#2ec4b6,#27316b)','linear-gradient(160deg,#7b61ff,#170f2b)'];
+const mk=(user,cap,art,likes,comments,i)=>({user,cap,art,likes,comments,bg:bg[i%4],liked:false});
+let clips=[
+ mk('mika.moves','Learning this step took me all week #dance (sample)','💃',1240,['So smooth!','Tutorial please'],0),
+ mk('kusina.ni_jo','3-ingredient mango float, no oven #food (sample)','🥭',8932,['Making this tonight'],1),
+ mk('wave.chaser','Sunday at the beach #travel (sample)','🌊',512,['Where is this?'],2),
+ mk('byte.cat','My cat reviewed my code #pets (sample)','🐈',3310,['Approved 😹'],3)];
+const follows=new Set(), mine=[];
+let current, myName='you';
+try{myName=localStorage.getItem('vibesName')||'you';if(myName!=='you'&&!localStorage.getItem('vibesOut'))document.querySelector('#join').hidden=true}catch{}
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+function btn(icon,label,fn){const b=el('button','',icon);b.append(el('small','',label));b.onclick=fn;return b}
+function card(c){
+ const s=el('section','clip');s.style.background=c.bg;
+ if(c.video){const v=el('video');Object.assign(v,{src:c.video,loop:true,muted:true,playsInline:true});v.autoplay=true;v.preload='auto';v.onclick=()=>{v.muted=!v.muted;v.play().catch(()=>{})};v.onerror=()=>s.append(el('p','','This video couldn’t load (error '+(v.error?v.error.code:'?')+'). Try a short MP4.'));s.append(v);new IntersectionObserver(([e])=>e.isIntersecting?v.play().catch(()=>{}):v.pause(),{threshold:.6}).observe(s)}
+ else s.append(el('div','art',c.art));
+ const info=el('div','info'),side=el('div','side');
+ info.append(el('b','','@'+(c.user==='you'?myName:c.user)),el('p','',c.cap));
+ if(c.user!=='you'){
+  const f=el('button','pill');f.dataset.user=c.user;f.textContent=follows.has(c.user)?'Following':'Follow';
+  f.onclick=()=>{follows.has(c.user)?follows.delete(c.user):follows.add(c.user);f.textContent=follows.has(c.user)?'Following':'Follow'};
+  info.append(f);
+ }
+ const like=btn(c.liked?'❤️':'🤍',c.likes,()=>toggle());
+ const toggle=()=>{c.liked=!c.liked;c.likes+=c.liked?1:-1;like.firstChild.textContent=c.liked?'❤️':'🤍';like.lastChild.textContent=c.likes};
+ s.ondblclick=()=>{if(!c.liked)toggle()};
+ side.ondblclick=e=>e.stopPropagation();
+ const com=btn('💬',c.comments.length,()=>{current={c,count:com.lastChild};draw();$('#sheet').hidden=false});
+ const share=btn('↗️','Share',async()=>{try{await navigator.clipboard.writeText(`@${c.user}: ${c.cap}`);share.lastChild.textContent='Copied'}catch{share.lastChild.textContent='Can’t copy'}});
+ side.append(like,com,share);
+ c.node=s;
+ if(c.over){const o=el('div','',c.over);o.style.cssText='position:absolute;top:30%;left:20px;right:20px;text-align:center;font-size:2rem;font-weight:800;pointer-events:none;overflow-wrap:anywhere';s.append(o)}
+ if(c.user==='you'){const del=btn('🗑️','Delete',()=>{if(del.lastChild.textContent==='Delete'){del.lastChild.textContent='Sure?';setTimeout(()=>del.lastChild.textContent='Delete',3000)}else removePost(c,s)});side.append(del)}s.append(info,side);return s;
+}
+function draw(){$('#list').replaceChildren(...current.c.comments.map(t=>el('p','',t)))}
+function send(){const t=$('#say').value.trim();if(!t)return;current.c.comments.push(t);current.count.textContent=current.c.comments.length;$('#say').value='';draw()}
+$('#send').onclick=send;
+const off=document.createElement('p');off.className='pill';off.setAttribute('role','status');off.textContent='No internet connection. Check your Wi-Fi or data.';off.style.cssText='position:absolute;top:12px;left:12px;right:12px;z-index:6;text-align:center';$('#app').append(off);
+const net=()=>off.hidden=navigator.onLine;addEventListener('online',net);addEventListener('offline',net);net();
+let recorded=null;
+$('#file').addEventListener('change',()=>recorded=null);
+$('#cam').parentElement.addEventListener('click',async e=>{
+ if(e.target===$('#cam'))return;
+ e.preventDefault();
+ let stream;
+ try{stream=await navigator.mediaDevices.getUserMedia({video:true,audio:true})}
+ catch(err){$('#msg').textContent='Camera blocked here ('+err.name+'). Record with your camera app, then choose the file.';return}
+ const box=el('div'),v=el('video'),stop=el('button','pill','Stop recording');
+ box.style.cssText='position:absolute;inset:0;z-index:5;background:#000;display:flex;flex-direction:column;gap:10px;padding:10px';
+ v.style.cssText='flex:1;min-height:0;width:100%';v.muted=v.autoplay=v.playsInline=true;v.srcObject=stream;
+ box.append(v,stop);$('#app').append(box);
+ const end=()=>{stream.getTracks().forEach(t=>t.stop());box.remove()};
+ try{
+  const r=new MediaRecorder(stream),parts=[];
+  r.ondataavailable=d=>parts.push(d.data);
+  r.onstop=()=>{const type=r.mimeType.split(';')[0]||'video/webm';recorded=new Blob(parts,{type});$('#cam').value=$('#file').value='';$('#msg').textContent='Video recorded. Tap Post.';end()};
+  stop.onclick=()=>r.stop();r.start();
+ }catch(err){end();$('#msg').textContent='Recording isn’t supported in this browser. Choose a file instead.'}
+});
+addEventListener('keydown',e=>{if($('#feed').hidden||!$('#sheet').hidden||!$('#join').hidden||(e.key!=='ArrowDown'&&e.key!=='ArrowUp'))return;e.preventDefault();$('#feed').scrollBy({top:(e.key==='ArrowDown'?1:-1)*$('#feed').clientHeight,behavior:'smooth'})});
+$('#say').onkeydown=e=>{if(e.key==='Enter')send()};
+$('#close').onclick=()=>$('#sheet').hidden=true;
+function profile(){
+ const g=el('div','grid');
+ mine.forEach(c=>{const d=el('div','',c.art);d.style.background=c.bg;const x=el('button','pill','Delete');x.style.cssText='font-size:.8rem;padding:4px 10px';x.onclick=async()=>{if(x.textContent==='Delete'){x.textContent='Sure?';return}await removePost(c,c.node);profile()};d.style.alignContent='center';d.style.gap='8px';d.append(x);g.append(d)});
+ $('#me').replaceChildren(el('h1','','@'+myName),el('p','',`${follows.size} following, ${mine.length} posts`),mine.length?g:el('p','','No posts yet. Tap Post to share your first vibe.'));
+ const out=el('button','pill','Log out');out.onclick=logout;$('#me').append(out);
+ drafts();
+}
+function show(v){
+ ['feed','post','me'].forEach(id=>$('#'+id).hidden=id!==v);
+ $('#sheet').hidden=true;
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+ if(v!=='feed')document.querySelectorAll('video').forEach(x=>x.pause());
+ if(v==='me')profile();
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+let shared=null;
+(async()=>{try{
+ const [db,assets,user]=await Promise.all(['db','assets','user'].map(n=>window.claude.use(n)));
+ if(!db||!user)return;
+ const uid=await user.id(),posts=db.collection('posts');
+ if(assets)shared={assets,posts,uid};
+ posts.onSnapshot(s=>s.docChanges().forEach(ch=>{
+  if(ch.type==='removed'){const n=document.querySelector('[data-doc="'+CSS.escape(ch.doc.id)+'"]');if(n)n.remove();return}
+  if(ch.type!=='added')return;
+  const p=ch.doc.data(),own=p.uid===uid;
+  const c=mk(own?'you':String(p.name),String(p.cap),'✨',0,[],0);
+  c.video='/_blob/'+encodeURIComponent(p.video);
+  c.over=String(p.over||'');c.doc=ch.doc.id;c.asset=p.video;
+  if(own)mine.unshift(c);
+  const n=card(c);n.dataset.doc=c.doc;$('#feed').prepend(n);
+ }),()=>alertLine('Couldn’t load friends’ videos.'));
+}catch{}})();
+$('#publish').onclick=async()=>{
+ const file=recorded||$('#cam').files[0]||$('#file').files[0],cap=$('#cap').value.trim(),over=$('#over').value.trim();
+ if(!file&&!cap){$('#msg').textContent='Add a video or a caption first.';return}
+ if(shared&&file){
+  if(!navigator.onLine){$('#msg').textContent='No internet connection. Save a draft and post later.';return}
+  $('#publish').disabled=true;$('#msg').textContent='Uploading…';
+  try{
+   const a=await shared.assets.upload(file);
+   await shared.posts.add({uid:shared.uid,name:myName,cap,over,video:a.id});dropDraft();
+   $('#cam').value=$('#file').value=$('#cap').value=$('#msg').textContent='';show('feed');$('#feed').scrollTop=0;recorded=null;
+  }catch(e){$('#msg').textContent='Upload failed ('+(e.code||e.message)+'). Try a shorter MP4.'}
+  $('#publish').disabled=false;return;
+ }
+ const c=mk('you',cap,'✨',0,[],mine.length);
+ if(file)c.video=URL.createObjectURL(file);
+ mine.unshift(c);$('#feed').prepend(card(c));
+ c.over=over;$('#feed').firstChild.replaceWith(card(c));
+ save({cap,over,file}).then(k=>c.key=k);recorded=null;dropDraft();
+ $('#cam').value=$('#file').value=$('#cap').value=$('#msg').textContent='';
+ show('feed');$('#feed').scrollTop=0;
+};
+$('#feed').append(...clips.map(card));
+function store(){return new Promise((ok,no)=>{const r=indexedDB.open('vibes',1);r.onupgradeneeded=()=>r.result.createObjectStore('posts',{autoIncrement:true});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+const warn=()=>alertLine('Couldn’t save this post. It will disappear when you reload.');
+function alertLine(t){const p=el('p','pill',t);p.style.cssText='position:absolute;top:12px;left:12px;right:12px;z-index:4';$('#app').append(p);setTimeout(()=>p.remove(),5000)}
+async function save(post){try{const t=(await store()).transaction('posts','readwrite');t.onabort=warn;const r=t.objectStore('posts').add(post);return await new Promise(ok=>r.onsuccess=()=>ok(r.result))}catch{warn()}}
+function idb(name,mode,fn){return new Promise((ok,no)=>{const o=indexedDB.open(name,1);o.onupgradeneeded=()=>o.result.createObjectStore('posts',{autoIncrement:true});o.onerror=()=>no(o.error);o.onsuccess=()=>{const t=o.result.transaction('posts',mode),r=fn(t.objectStore('posts'));t.oncomplete=()=>ok(r.result);t.onabort=()=>no(t.error)}})}
+let draftKey=null;
+function dropDraft(){if(draftKey!=null)idb('vibesDrafts','readwrite',s=>s.delete(draftKey)).catch(()=>{});draftKey=null;$('#over').value=''}
+$('#draft').onclick=async()=>{
+ const file=recorded||$('#cam').files[0]||$('#file').files[0],cap=$('#cap').value,over=$('#over').value;
+ if(!file&&!cap&&!over){$('#msg').textContent='Add something to save first.';return}
+ try{await idb('vibesDrafts','readwrite',s=>draftKey==null?s.add({file,cap,over}):s.put({file,cap,over},draftKey));
+  draftKey=recorded=null;$('#cam').value=$('#file').value=$('#cap').value=$('#over').value='';$('#msg').textContent='Draft saved. Find it in Profile.'}
+ catch{$('#msg').textContent='Couldn’t save the draft.'}
+};
+async function drafts(){try{
+ const keys=await idb('vibesDrafts','readonly',s=>s.getAllKeys()),all=await idb('vibesDrafts','readonly',s=>s.getAll());
+ const box=el('div','page');box.style.padding='0';box.append(el('b','','Drafts ('+all.length+')'));
+ all.forEach((d,i)=>{const row=el('div','row'),open=el('button','pill','Edit'),del=el('button','','Delete');
+  open.onclick=()=>{draftKey=keys[i];recorded=d.file||null;$('#cam').value=$('#file').value='';$('#cap').value=d.cap;$('#over').value=d.over;$('#msg').textContent=d.file?'Draft loaded with its video.':'Draft loaded.';show('post')};
+  del.onclick=async()=>{await idb('vibesDrafts','readwrite',s=>s.delete(keys[i]));if(draftKey===keys[i])draftKey=null;profile()};
+  row.append(el('span','',d.cap||d.over||'Untitled video'),open,del);box.append(row)});
+ $('#me').append(box);
+}catch{}}
+async function removePost(c,node){try{
+ if(c.doc){await shared.posts.doc(c.doc).delete();try{await shared.assets.delete(c.asset)}catch{}}
+ else if(c.key!=null)await idb('vibes','readwrite',s=>s.delete(c.key));
+ node.remove();const i=mine.indexOf(c);if(i>-1)mine.splice(i,1);
+}catch{alertLine('Couldn’t delete this video.')}}
+(async()=>{try{const os=(await store()).transaction('posts').objectStore('posts'),k=os.getAllKeys(),r=os.getAll();r.onsuccess=()=>r.result.forEach((p,i)=>{const c=mk('you',p.cap,'✨',0,[],mine.length);c.over=p.over;c.key=k.result[i];if(p.file)c.video=URL.createObjectURL(p.file);mine.unshift(c);$('#feed').prepend(card(c))})}catch{}})();
+let pin=null;try{pin=localStorage.getItem('vibesPin')}catch{}
+function mode(login){$('#jt').textContent=$('#go').textContent=login?'Log in':'Create account';$('#new').hidden=!login}
+mode(!!pin);
+$('#new').onclick=()=>{pin=null;mode(false)};
+$('#go').onclick=()=>{
+ const n=$('#name').value.trim(),k=$('#pin').value;
+ if(!n||!/^\d{4}$/.test(k)){$('#jm').textContent='Enter a username and a 4-digit PIN.';return}
+ if(pin&&(n!==myName||k!==pin)){$('#jm').textContent='Wrong username or PIN.';return}
+ myName=n;pin=k;try{localStorage.setItem('vibesName',n);localStorage.setItem('vibesPin',k);localStorage.removeItem('vibesOut')}catch{}
+ $('#pin').value=$('#jm').textContent='';$('#join').hidden=true;show('feed');
+};
+function logout(){try{localStorage.setItem('vibesOut','1')}catch{}mode(!!pin);$('#join').hidden=false}
+</script>
+</body>
+</html>
