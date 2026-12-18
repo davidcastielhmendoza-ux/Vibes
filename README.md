@@ -1,3 +1,3 @@
 # Vibes
 Vibes is a social media platform that is like tiktok!
-Version 8.1
+Version 10.1
